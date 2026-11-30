@@ -157,14 +157,11 @@ In a **separate terminal window**:
 
 ---
 
-### 4. Default Login Credentials
+### 4. Account Access & Role Initialization
 
-Use the pre-seeded administrator credentials to sign in:
+Navigate to [http://localhost:5173/register](http://localhost:5173/register) to create your initial account.
 
-- **Email:** `admin@gmail.com`
-- **Password:** `Admin123!`
-
-*(You can also register a new account on the login page; the first registered user is automatically granted Administrator privileges).*
+> **Bootstrap Security Note:** In a fresh database, the first registered user is automatically provisioned with the **Administrator** role (`admin`). Subsequent user accounts receive standard role assignments governed by RBAC.
 
 ---
 
