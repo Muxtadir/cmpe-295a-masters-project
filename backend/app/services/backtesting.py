@@ -15,13 +15,36 @@ from app.services.sales_timeseries import ensure_daily_aggregated_sales
 logger = logging.getLogger(__name__)
 
 
-def _safe_mape(actual: np.ndarray, predicted: np.ndarray) -> float:
-    """MAPE that ignores zero actual values to avoid divide-by-zero."""
-    non_zero = actual != 0
+def _safe_mape(actual: np.ndarray, predicted: np.ndarray) -> float | None:
+    """
+    Pointwise MAPE calculated over strictly positive actual demand (actual > 0).
+    When actual == 0, pointwise percentage error |0 - yhat| / 0 is mathematically undefined.
+    If there are no non-zero actual points in the window, returns None (not fabricated 0%).
+    """
+    non_zero = actual > 0
     if not np.any(non_zero):
-        return 0.0
+        return None
     pct_err = np.abs((actual[non_zero] - predicted[non_zero]) / actual[non_zero])
     return float(np.mean(pct_err) * 100.0)
+
+
+def _compute_wape(actual: np.ndarray, predicted: np.ndarray) -> float | None:
+    """
+    Weighted Absolute Percentage Error (WAPE):
+      WAPE = sum(|actual - predicted|) / sum(actual)
+
+    Equivalently: MAE / mean(actual) when computed over the identical evaluation window.
+    Unlike pointwise MAPE, WAPE incorporates all calendar days (including zero-demand days)
+    without division-by-zero explosions on individual days.
+
+    Returns:
+      Decimal float (e.g. 0.35 = 35% error), or None if total actual demand is 0.
+    """
+    total_actual = float(np.sum(np.abs(actual)))
+    if total_actual <= 0.0 or np.isnan(total_actual):
+        return None
+    total_err = float(np.sum(np.abs(actual - predicted)))
+    return float(total_err / total_actual)
 
 
 def rolling_backtest(
@@ -52,6 +75,7 @@ def rolling_backtest(
             "mae": 0.0,
             "rmse": 0.0,
             "mape": 0.0,
+            "wape": None,
             "series_points": [],
             "use_holiday_regressor": use_holiday_regressor,
         }
@@ -79,6 +103,7 @@ def rolling_backtest(
             "mae": 0.0,
             "rmse": 0.0,
             "mape": 0.0,
+            "wape": None,
             "series_points": [],
             "use_holiday_regressor": use_holiday_regressor,
         }
@@ -142,6 +167,7 @@ def rolling_backtest(
             "mae": 0.0,
             "rmse": 0.0,
             "mape": 0.0,
+            "wape": None,
             "series_points": [],
             "use_holiday_regressor": use_holiday_regressor,
         }
@@ -152,15 +178,17 @@ def rolling_backtest(
     mae = float(np.mean(np.abs(err)))
     rmse = float(math.sqrt(np.mean(np.square(err))))
     mape = _safe_mape(actual_arr, pred_arr)
+    wape = _compute_wape(actual_arr, pred_arr)
 
     logger.info(
-        "rolling_backtest: done holiday=%s n_windows=%s aligned_points=%s mae=%.4f rmse=%.4f mape=%.4f",
+        "rolling_backtest: done holiday=%s n_windows=%s aligned_points=%s mae=%.4f rmse=%.4f mape=%s wape=%s",
         use_holiday_regressor,
         n_windows,
         len(series_points),
         mae,
         rmse,
-        mape,
+        f"{mape:.2f}%" if mape is not None else "N/A",
+        f"{wape:.4f}" if wape is not None else "N/A",
     )
     return {
         "window_days": window_days,
@@ -168,7 +196,8 @@ def rolling_backtest(
         "n_windows": int(n_windows),
         "mae": mae,
         "rmse": rmse,
-        "mape": mape,
+        "mape": mape if mape is not None else 0.0,
+        "wape": wape,
         "series_points": series_points,
         "use_holiday_regressor": use_holiday_regressor,
     }

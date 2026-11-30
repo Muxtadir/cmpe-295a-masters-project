@@ -73,6 +73,11 @@ export function SimulationPage() {
         lead="See how changes in demand or supplier delays affect inventory recommendations."
       />
 
+      <AlertBanner tone="info" style={{ marginBottom: "1rem" }}>
+        <strong>Simulation Note:</strong> What-if scenarios evaluate policy adjustments to demand multipliers
+        and supplier lead times against current simulated inventory positions.
+      </AlertBanner>
+
       {bootstrapping && <LoadingSkeleton label="Loading product catalog…" />}
       {bootstrapError && <AlertBanner tone="danger">{bootstrapError}</AlertBanner>}
 

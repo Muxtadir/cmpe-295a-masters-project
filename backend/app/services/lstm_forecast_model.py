@@ -1,4 +1,12 @@
-"""PyTorch LSTM baseline for univariate daily demand (train-on-the-fly for MVP)."""
+"""
+Experimental / Future Work:
+PyTorch sliding-window LSTM for univariate daily demand.
+
+Note on research status:
+This module serves as an exploratory proof-of-concept for deep learning sequence
+models in retail operations. It is not evaluated in the primary MBA research benchmark
+(which focuses on Facebook Prophet baseline vs basket-enhanced Prophet).
+"""
 
 from __future__ import annotations
 

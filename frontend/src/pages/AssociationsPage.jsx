@@ -18,12 +18,13 @@ function strengthLabel(lift, confidence) {
   return { label: "Weak relationship", tone: "neutral" };
 }
 
-function AssociationNetwork({ centerSku, related, onSelect }) {
+function AssociationNetwork({ centerSku, related, onSelect, describe }) {
   const nodes = (related || []).slice(0, 8);
   if (!centerSku || nodes.length === 0) return null;
   const cx = 200;
   const cy = 200;
   const r = 130;
+  const centerDesc = describe?.(centerSku);
   return (
     <div className="assoc-network" aria-hidden="false" role="img" aria-label="Product relationship network">
       <svg viewBox="0 0 400 400">
@@ -32,8 +33,10 @@ function AssociationNetwork({ centerSku, related, onSelect }) {
           const x = cx + r * Math.cos(angle);
           const y = cy + r * Math.sin(angle);
           const strength = Math.min(4, Math.max(1, Number(n.lift) || 1));
+          const nodeDesc = describe?.(n.sku);
           return (
-            <g key={n.sku}>
+            <g key={n.sku} style={{ cursor: "pointer" }} onClick={() => onSelect?.(n.sku)}>
+              <title>{`${n.sku}: ${nodeDesc || "Product"} (Lift ${Number(n.lift).toFixed(1)}×, Conf ${Math.round(Number(n.confidence) * 100)}%)`}</title>
               <line
                 x1={cx}
                 y1={cy}
@@ -45,30 +48,48 @@ function AssociationNetwork({ centerSku, related, onSelect }) {
               <circle
                 cx={x}
                 cy={y}
-                r={22}
+                r={24}
                 fill="#151c24"
-                stroke="rgba(91,159,212,0.7)"
+                stroke="rgba(91,159,212,0.85)"
                 strokeWidth={1.5}
-                style={{ cursor: "pointer" }}
-                onClick={() => onSelect?.(n.sku)}
               />
               <text
                 x={x}
-                y={y + 4}
+                y={y - 1}
                 textAnchor="middle"
                 fill="var(--text)"
                 fontSize="9"
-                style={{ cursor: "pointer", pointerEvents: "none" }}
+                fontWeight="600"
+                style={{ pointerEvents: "none" }}
               >
-                {String(n.sku).slice(0, 7)}
+                {String(n.sku).slice(0, 8)}
               </text>
+              {nodeDesc && (
+                <text
+                  x={x}
+                  y={y + 10}
+                  textAnchor="middle"
+                  fill="var(--muted)"
+                  fontSize="7"
+                  style={{ pointerEvents: "none" }}
+                >
+                  {nodeDesc.slice(0, 11)}…
+                </text>
+              )}
             </g>
           );
         })}
-        <circle cx={cx} cy={cy} r={34} fill="rgba(91,159,212,0.18)" stroke="#5b9fd4" strokeWidth={2} />
-        <text x={cx} y={cy + 4} textAnchor="middle" fill="var(--text)" fontSize="11" fontWeight="700">
+        <circle cx={cx} cy={cy} r={34} fill="rgba(91,159,212,0.18)" stroke="#5b9fd4" strokeWidth={2}>
+          <title>{`${centerSku}: ${centerDesc || "Selected Product"}`}</title>
+        </circle>
+        <text x={cx} y={cy - 2} textAnchor="middle" fill="var(--text)" fontSize="11" fontWeight="700">
           {String(centerSku).slice(0, 8)}
         </text>
+        {centerDesc && (
+          <text x={cx} y={cy + 11} textAnchor="middle" fill="var(--muted)" fontSize="8">
+            {centerDesc.slice(0, 13)}…
+          </text>
+        )}
       </svg>
     </div>
   );
@@ -208,7 +229,7 @@ export function AssociationsPage() {
 
       {!loading && related.length > 0 && (
         <>
-          <AssociationNetwork centerSku={sku} related={related} onSelect={setSku} />
+          <AssociationNetwork centerSku={sku} related={related} onSelect={setSku} describe={describe} />
           <div className="assoc-card-grid">
             {related.map((r) => {
               const strength = strengthLabel(r.lift, r.confidence);

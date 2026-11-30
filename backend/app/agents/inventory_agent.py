@@ -97,8 +97,13 @@ class InventoryAgent:
             disruption_buffer = int(round(stockout_deficit * min(0.25, supply_assessment.risk_score * 0.4)))
             disruption_buffer = max(0, disruption_buffer)
 
+        # Policy correction (audit finding): avoid double-counting base_qty and stockout_deficit.
+        # base_qty orders up to max_stock_level; stockout_deficit ensures safety stock is preserved.
+        # Taking max(base_qty, stockout_deficit) ensures sufficient replenishment without exceeding max_stock
+        # unless lead-time demand explicitly requires it, preventing artificial policy overstock.
+        target_order = max(base_qty, stockout_deficit)
         recommended = min(
-            base_qty + stockout_deficit + disruption_buffer,
+            target_order + disruption_buffer,
             self._settings.max_single_order_units,
         )
         recommended = max(0, recommended)

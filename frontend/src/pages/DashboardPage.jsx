@@ -167,6 +167,7 @@ export function DashboardPage() {
   const quality = classifyForecastQuality({
     mape: rb.mape,
     mae: rb.mae ?? m.mae,
+    wape: rb.wape ?? m.wape,
     avgDailyDemand: m.avg_daily_demand,
     zeroDemandDaysPct: m.zero_demand_days_pct,
     nWindows: nWin,
@@ -226,6 +227,12 @@ export function DashboardPage() {
         title="Overview"
         lead="See demand outlook, inventory posture, product connections, and the recommended next action for one product."
       />
+
+      <AlertBanner tone="info" style={{ marginBottom: "1rem" }}>
+        <strong>Data & Policy Note:</strong> Historical sales and product basket co-occurrences are observed
+        from Online Retail II transactions. Inventory posture, safety stock, lead times, and replenishment orders
+        are simulated operational policy values.
+      </AlertBanner>
 
       {bootstrapping && <LoadingSkeleton label="Loading product catalog…" />}
       {bootstrapError && <AlertBanner tone="danger">{bootstrapError}</AlertBanner>}
@@ -385,7 +392,7 @@ export function DashboardPage() {
               <h2>Demand forecast</h2>
               <div className="segmented" role="group" aria-label="Forecast method">
                 <button type="button" aria-pressed={forecastMode === "standard"} onClick={() => setForecastMode("standard")}>
-                  Standard forecast
+                  Time-Series Baseline
                 </button>
                 <button
                   type="button"
@@ -394,7 +401,7 @@ export function DashboardPage() {
                   title={!basketAvailable ? "Not enough product-association data is available for this item." : undefined}
                   onClick={() => setForecastMode("basket")}
                 >
-                  Basket-aware forecast
+                  Basket-Enhanced Forecast
                 </button>
               </div>
             </div>
@@ -519,25 +526,41 @@ export function DashboardPage() {
                       <BusinessMetricCard
                         label="MAE"
                         value={nWin > 0 ? fmtNumber(rb.mae ?? m.mae, 2) : null}
-                        tooltip="Average number of units the forecast was off by."
+                        tooltip="Average number of units the forecast was off by across aligned backtest points."
                       />
                       <BusinessMetricCard
                         label="RMSE"
                         value={nWin > 0 ? fmtNumber(rb.rmse, 2) : null}
-                        tooltip="Forecast error metric that penalizes large misses more strongly."
+                        tooltip="Root Mean Squared Error: penalizes large misses more strongly."
+                      />
+                      <BusinessMetricCard
+                        label="WAPE"
+                        value={
+                          nWin > 0 && (rb.wape != null || m.wape != null)
+                            ? fmtPct((rb.wape ?? m.wape) * 100, 1)
+                            : null
+                        }
+                        tooltip="Weighted Absolute Percentage Error (MAE / Mean Demand over evaluation window). Stable on intermittent demand."
                       />
                       <BusinessMetricCard
                         label="MAPE"
-                        value={nWin > 0 ? fmtPct(rb.mape, 1) : null}
-                        tooltip="Average forecast error as a percentage. It may become unstable for products with very low or zero sales."
+                        value={nWin > 0 && rb.mape != null ? fmtPct(rb.mape, 1) : null}
+                        tooltip="Average pointwise forecast error. Note: pointwise MAPE explodes on near-zero sales days."
                       />
                       <BusinessMetricCard
                         label="Backtest windows"
                         value={nWin > 0 ? String(nWin) : null}
-                        tooltip="Number of historical forecast tests used to evaluate this model."
+                        tooltip="Number of historical rolling forecast folds evaluated."
                       />
                     </div>
-                    <p className="muted" style={{ fontSize: "0.85rem", marginTop: "0.75rem" }}>
+                    {m.calendar_days != null && (
+                      <p className="muted" style={{ fontSize: "0.85rem", marginTop: "0.75rem", marginBottom: "0.35rem" }}>
+                        Time-series calendar completeness: {m.calendar_days} total calendar days · {m.sales_days} sales days ·{" "}
+                        {m.zero_demand_days} zero-demand days ({m.zero_demand_days_pct}%) · Calendar-complete mean demand:{" "}
+                        {fmtNumber(m.avg_daily_demand, 2)} units/day (vs {fmtNumber(m.tx_avg_daily_demand, 2)} on sales-only days).
+                      </p>
+                    )}
+                    <p className="muted" style={{ fontSize: "0.85rem", marginTop: "0.35rem" }}>
                       Simulated inventory walk-forward: stockout days {m.stockout_rate != null ? fmtPct(m.stockout_rate, 1) : "—"} ·
                       days above max-stock policy {m.overstock_percentage != null ? fmtPct(m.overstock_percentage, 1) : "—"} ·
                       days between reorder point and max stock (policy band){" "}

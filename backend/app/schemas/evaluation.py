@@ -12,6 +12,7 @@ class RollingBacktestMetrics(BaseModel):
     mae: float
     rmse: float
     mape: float
+    wape: float | None = Field(default=None, description="Weighted Absolute Percentage Error (decimal, e.g. 0.35 = 35%).")
 
 
 class EvaluationMetrics(BaseModel):
@@ -20,6 +21,10 @@ class EvaluationMetrics(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     mae: float = Field(description="Rolling-window MAE when n_windows>0; else 0.")
+    wape: float | None = Field(
+        default=None,
+        description="Rolling-window WAPE (decimal, e.g. 0.35 = 35%); equals MAE / mean(actual) on the evaluation window.",
+    )
     stockout_rate: float = Field(description="% of mornings where demand > inventory_available.")
     overstock_percentage: float = Field(
         description="% of mornings where inventory_available > max_stock policy (not vs daily demand).",
@@ -48,10 +53,20 @@ class EvaluationMetrics(BaseModel):
         description="Opening on_hand+on_order used for the walk-forward inventory simulation.",
     )
     reorder_point: float | None = Field(default=None, description="Reorder point used in inventory simulation.")
-    avg_daily_demand: float | None = Field(default=None, description="Mean daily demand over evaluated history.")
+    avg_daily_demand: float | None = Field(
+        default=None,
+        description="Mean daily demand across the complete calendar series (including zero-demand days).",
+    )
+    tx_avg_daily_demand: float | None = Field(
+        default=None,
+        description="Mean daily demand across transaction-only days (ignoring zero-demand days).",
+    )
+    calendar_days: int | None = Field(default=None, description="Total calendar days in the SKU history.")
+    sales_days: int | None = Field(default=None, description="Days with non-zero sales transactions.")
+    zero_demand_days: int | None = Field(default=None, description="Days with zero recorded sales.")
     zero_demand_days_pct: float | None = Field(
         default=None,
-        description="% of history days with zero sales (high values inflate overstock %).",
+        description="% of history days with zero sales.",
     )
     rolling_backtest_holiday: RollingBacktestMetrics | None = Field(
         default=None,

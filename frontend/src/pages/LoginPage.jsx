@@ -89,7 +89,7 @@ export function LoginPage() {
               textTransform: "uppercase",
             }}
           >
-            Retail Command Center
+            Agentic System for Intelligent Retail Operations
           </div>
           <h1 style={{ margin: 0, fontSize: "1.35rem", fontWeight: 600 }}>Sign in</h1>
           <p style={{ margin: "0.5rem 0 0", color: "var(--muted)", fontSize: "0.9rem", lineHeight: 1.5 }}>

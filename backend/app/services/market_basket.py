@@ -94,6 +94,22 @@ def mine_frequent_itemsets(
     prev = list(freq.keys())
     k = 2
     while prev and k <= max_itemset_size:
+        if k == 2:
+            # High-efficiency pair counting: only iterate over pairs actually in each basket
+            freq_single_items = {next(iter(s)) for s in freq.keys()}
+            counts: dict[frozenset[str], int] = defaultdict(int)
+            for basket in baskets:
+                relevant = sorted(basket & freq_single_items)
+                for u, v in itertools.combinations(relevant, 2):
+                    counts[frozenset([u, v])] += 1
+            next_freq = {
+                itemset: c / n for itemset, c in counts.items() if (c / n) >= min_support
+            }
+            all_freq.update(next_freq)
+            prev = list(next_freq.keys())
+            k += 1
+            continue
+
         candidates = _generate_candidates(prev, k)
         counts: dict[frozenset[str], int] = defaultdict(int)
         cand_set = set(candidates)
@@ -148,6 +164,84 @@ def association_rules_from_itemsets(
                 )
             )
     rules.sort(key=lambda r: (r.lift, r.confidence, r.support), reverse=True)
+    return rules
+
+
+_TIME_BOUNDED_RULES_CACHE: dict[tuple, list[AssociationRule]] = {}
+
+
+def load_baskets_from_db_before_cutoff(
+    db: Session,
+    *,
+    cutoff_date: Any,
+    store_id: str | None = None,
+    max_baskets: int | None = 10000,
+) -> list[frozenset[str]]:
+    """
+    Load baskets strictly before ``cutoff_date`` (sale_date < cutoff_date).
+    Guarantees no future transactions enter the basket set for temporal evaluation.
+    """
+    stmt = select(BasketTransaction.transaction_id, BasketTransaction.sku).where(
+        BasketTransaction.sale_date < cutoff_date
+    )
+    if store_id is not None:
+        stmt = stmt.where(BasketTransaction.store_id == store_id)
+    else:
+        stmt = stmt.where(BasketTransaction.store_id.is_(None))
+    rows = db.execute(stmt).all()
+    baskets = build_baskets_from_rows((r.transaction_id, r.sku) for r in rows)
+    baskets = [b for b in baskets if len(b) >= 2]
+    if max_baskets is not None and max_baskets > 0 and len(baskets) > max_baskets:
+        baskets = sorted(baskets, key=len, reverse=True)[:max_baskets]
+    return baskets
+
+
+def get_time_bounded_association_rules(
+    db: Session,
+    *,
+    cutoff_date: Any,
+    store_id: str | None = None,
+    min_support: float = 0.02,
+    min_confidence: float = 0.3,
+    min_lift: float = 1.0,
+    max_baskets: int = 10000,
+) -> list[AssociationRule]:
+    """
+    Research Evaluation Helper:
+    Mines and returns association rules using only transactions strictly BEFORE
+    cutoff_date (sale_date < cutoff_date).
+
+    This eliminates temporal leakage during historical backtesting.
+    Results are cached by (cutoff_date_str, store_id, min_support, min_confidence, min_lift).
+    """
+    key_date = str(cutoff_date)[:10]
+    cache_key = (key_date, store_id, min_support, min_confidence, min_lift)
+    if cache_key in _TIME_BOUNDED_RULES_CACHE:
+        return _TIME_BOUNDED_RULES_CACHE[cache_key]
+
+    baskets = load_baskets_from_db_before_cutoff(
+        db,
+        cutoff_date=cutoff_date,
+        store_id=store_id,
+        max_baskets=max_baskets,
+    )
+    if not baskets:
+        _TIME_BOUNDED_RULES_CACHE[cache_key] = []
+        return []
+
+    freq = mine_frequent_itemsets(
+        baskets, min_support=min_support, max_itemset_size=2
+    )
+    rules = association_rules_from_itemsets(
+        freq, min_confidence=min_confidence, min_lift=min_lift
+    )
+    _TIME_BOUNDED_RULES_CACHE[cache_key] = rules
+    logger.info(
+        "Mined %s time-bounded association rules strictly before %s (from %s baskets)",
+        len(rules),
+        key_date,
+        len(baskets),
+    )
     return rules
 
 

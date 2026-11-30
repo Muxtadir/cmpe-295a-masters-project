@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.models.product_association import ProductAssociation
 from app.models.sales_history import SalesHistory
 from app.services.decision_logger import DecisionLogger
+from app.services.sales_timeseries import reindex_complete_daily_calendar
 
 
 @dataclass(frozen=True)
@@ -62,14 +63,20 @@ class CustomerAgent:
             )
 
         df = pd.DataFrame(rows, columns=["ds", "y"])
-        y = df["y"].astype(float).values
+        cal_df = reindex_complete_daily_calendar(df)
+        y = cal_df["y"].astype(float).values
         avg_daily = float(np.mean(y)) if len(y) else 0.0
-        zero_share = float(np.mean(y <= 0)) if len(y) else 1.0
+        zero_share = float(np.mean(y <= 0.0)) if len(y) else 1.0
         return CustomerDemandProfile(
             sku=sku,
             intermittency=zero_share,
             avg_daily_units=avg_daily,
-            metadata={"history_days": int(len(y))},
+            metadata={
+                "calendar_days": int(len(cal_df)),
+                "sales_days": int(np.sum(y > 0)),
+                "zero_demand_days": int(np.sum(y <= 0.0)),
+                "history_days": int(len(cal_df)),
+            },
         )
 
     def get_related_products(
@@ -169,4 +176,57 @@ class CustomerAgent:
                 triggered_by_user_id=user_id,
                 triggered_by_role=triggered_by_role,
             )
+        return out
+
+    def get_related_products_before_cutoff(
+        self,
+        sku: str,
+        cutoff_date: Any,
+        store_id: str | None = None,
+        *,
+        min_confidence: float = 0.3,
+        min_lift: float = 1.0,
+        limit: int = 3,
+    ) -> list[RelatedProduct]:
+        """
+        Research Evaluation Helper:
+        Returns associated SKUs mined strictly from baskets with sale_date < cutoff_date.
+        Prevents temporal lookahead leakage during historical backtesting.
+        """
+        from app.services.market_basket import get_time_bounded_association_rules
+
+        rules = get_time_bounded_association_rules(
+            self._db,
+            cutoff_date=cutoff_date,
+            store_id=store_id,
+            min_support=0.02,
+            min_confidence=min_confidence,
+            min_lift=min_lift,
+        )
+        out: list[RelatedProduct] = []
+        seen: set[str] = set()
+        for r in rules:
+            if r.antecedent_sku == sku:
+                related = r.consequent_sku
+                direction = "antecedent_to_consequent"
+            elif r.consequent_sku == sku:
+                related = r.antecedent_sku
+                direction = "consequent_of"
+            else:
+                continue
+            if related == sku or related in seen:
+                continue
+            seen.add(related)
+            out.append(
+                RelatedProduct(
+                    sku=related,
+                    support=float(r.support),
+                    confidence=float(r.confidence),
+                    lift=float(r.lift),
+                    store_id=store_id,
+                    direction=direction,
+                )
+            )
+            if len(out) >= limit:
+                break
         return out

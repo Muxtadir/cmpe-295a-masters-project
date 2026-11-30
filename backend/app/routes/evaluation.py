@@ -50,9 +50,11 @@ def _degraded_evaluation_response(
         mae=0.0,
         rmse=0.0,
         mape=0.0,
+        wape=None,
     )
     computed = {
         "mae": 0.0,
+        "wape": None,
         "stockout_rate": 0.0,
         "overstock_percentage": 0.0,
         "balanced_days_pct": 0.0,
@@ -68,6 +70,10 @@ def _degraded_evaluation_response(
         "inventory_snapshot": None,
         "reorder_point": None,
         "avg_daily_demand": None,
+        "tx_avg_daily_demand": None,
+        "calendar_days": None,
+        "sales_days": None,
+        "zero_demand_days": None,
         "zero_demand_days_pct": None,
         "degraded": True,
         "error_detail": detail[:2000],
@@ -77,6 +83,35 @@ def _degraded_evaluation_response(
         store_id=store_id,
         metrics=computed,
         actual_vs_forecast_last_n_days=[],
+    )
+
+
+@router.get("/evaluation/aggregate-association-benchmark")
+def get_aggregate_association_benchmark(
+    current: Annotated[
+        User,
+        Depends(require_store_manager_or_admin),
+    ],
+    limit: int = Query(default=30, ge=5, le=50),
+    window_days: int = Query(default=7, ge=1, le=30),
+    train_window: int = Query(default=30, ge=30, le=120),
+    refresh: bool = Query(default=False),
+    db: Session = Depends(get_db),
+) -> dict:
+    """
+    Multi-SKU empirical evaluation:
+    Runs apples-to-apples rolling comparison (baseline vs basket-enhanced) across
+    a cohort of eligible SKUs with active MBA associations.
+    Includes Wilcoxon signed-rank significance testing and aggregate win/loss stats.
+    """
+    from app.services.association_forecast_eval import run_aggregate_association_benchmark
+
+    return run_aggregate_association_benchmark(
+        db,
+        limit=limit,
+        window_days=window_days,
+        train_window=train_window,
+        refresh=refresh,
     )
 
 
@@ -317,6 +352,7 @@ def _evaluation_metrics_impl(
         holiday_evaluated = True
     computed = {
         "mae": mae_display,
+        "wape": rb_model.wape,
         "stockout_rate": stockout_rate,
         "overstock_percentage": overstock_pct,
         "balanced_days_pct": balanced_days_pct,
@@ -332,6 +368,10 @@ def _evaluation_metrics_impl(
         "inventory_snapshot": float(inv_snap),
         "reorder_point": float(baseline_reorder_point),
         "avg_daily_demand": float(demand_stats["avg_daily_demand"]),
+        "tx_avg_daily_demand": float(demand_stats["tx_avg_daily_demand"]) if demand_stats.get("tx_avg_daily_demand") is not None else None,
+        "calendar_days": int(demand_stats["calendar_days"]) if demand_stats.get("calendar_days") is not None else None,
+        "sales_days": int(demand_stats["sales_days"]) if demand_stats.get("sales_days") is not None else None,
+        "zero_demand_days": int(demand_stats["zero_demand_days"]) if demand_stats.get("zero_demand_days") is not None else None,
         "zero_demand_days_pct": float(demand_stats["zero_demand_days_pct"]),
         "demand_relative_overstock_pct": float(_demand_relative_overstock),
         "degraded": False,

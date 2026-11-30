@@ -18,6 +18,7 @@ from app.services.decision_logger import DecisionLogger
 from app.services.holidays_calendar import load_holiday_daily_flags
 from app.services.lstm_forecast_model import LSTMForecastModel
 from app.services.prophet_forecast_model import ProphetForecastModel
+from app.services.sales_timeseries import reindex_complete_daily_calendar
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,9 @@ class DemandForecastAgent:
         df["ds"] = pd.to_datetime(df["ds"])
         df["y"] = df["y"].astype(float)
         df["is_holiday"] = df["is_holiday"].fillna(0).astype(int).clip(0, 1)
+
+        # Centrally ensure complete calendar with y=0 on quiet days
+        df = reindex_complete_daily_calendar(df)
 
         # Enrich with national calendar for sparse sales days (merge OR on holiday flag).
         cal_path = Path(self._settings.holidays_events_path)

@@ -218,6 +218,11 @@ export async function getAssociationComparison(sku, params = {}) {
   return data;
 }
 
+export async function getAggregateAssociationBenchmark(params = {}) {
+  const { data } = await client.get("/evaluation/aggregate-association-benchmark", { params });
+  return data;
+}
+
 export async function getAssociationsForSku(sku, params = {}) {
   const { data } = await client.get(`/associations/${encodeURIComponent(sku)}`, { params });
   return data;

@@ -162,20 +162,39 @@ def simulate_daily_inventory_available(
     return out
 
 
-def demand_context_stats(demand: list[float]) -> dict[str, float]:
-    """Small helpers so UI can explain stockout/overstock without guessing."""
-    if not demand:
+def demand_context_stats(demand: list[float] | np.ndarray) -> dict[str, Any]:
+    """
+    Computes statistical context from the calendar-complete demand series.
+    Provides total calendar days, sales days (>0), zero-demand days (==0),
+    zero-demand percentage, calendar-complete mean demand, and transaction-only mean demand.
+    """
+    if demand is None or len(demand) == 0:
         return {
             "avg_daily_demand": 0.0,
+            "tx_avg_daily_demand": 0.0,
             "zero_demand_days_pct": 0.0,
+            "calendar_days": 0,
+            "sales_days": 0,
+            "zero_demand_days": 0,
             "n_days": 0.0,
         }
     arr = _to_float_array(demand)
-    zero_pct = float(np.mean(arr == 0.0) * 100.0)
+    total_days = len(arr)
+    zero_mask = arr == 0.0
+    zero_days = int(np.sum(zero_mask))
+    sales_days = int(total_days - zero_days)
+    zero_pct = float((zero_days / total_days) * 100.0) if total_days > 0 else 0.0
+    cal_mean = float(np.mean(arr)) if total_days > 0 else 0.0
+    tx_mean = float(np.mean(arr[~zero_mask])) if sales_days > 0 else 0.0
+
     return {
-        "avg_daily_demand": float(np.mean(arr)),
-        "zero_demand_days_pct": zero_pct,
-        "n_days": float(len(arr)),
+        "avg_daily_demand": cal_mean,
+        "tx_avg_daily_demand": tx_mean,
+        "zero_demand_days_pct": round(zero_pct, 2),
+        "calendar_days": total_days,
+        "sales_days": sales_days,
+        "zero_demand_days": zero_days,
+        "n_days": float(total_days),
     }
 
 

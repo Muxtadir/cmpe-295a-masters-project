@@ -17,7 +17,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "Agentic Retail Operations API"
+    app_name: str = "Agentic System for Intelligent Retail Operations API"
     debug: bool = False
     api_prefix: str = ""
 
@@ -52,8 +52,8 @@ class Settings(BaseSettings):
     # Holding cost approximation: daily rate applied to inventory value (business panel)
     holding_cost_daily_rate: float = 0.02 / 365.0
 
-    # Favorita Kaggle: holiday calendar for Prophet ``is_holiday`` regressor (future horizon)
-    holidays_events_path: str = str(_BACKEND_ROOT / "data" / "holidays_events.csv")
+    # Holiday calendar for Prophet ``is_holiday`` regressor (defaults to UK bank holidays)
+    holidays_events_path: str = ""
 
     @model_validator(mode="after")
     def resolve_sqlite_relative_url(self):

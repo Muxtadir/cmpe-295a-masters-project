@@ -23,7 +23,7 @@ export default function App() {
     <div className="app-shell">
       <header className="app-header">
         <div className="app-brand">
-          <strong>Retail Command Center</strong>
+          <strong>Agentic System for Intelligent Retail Operations</strong>
           <span>Demand · associations · inventory decisions</span>
         </div>
 

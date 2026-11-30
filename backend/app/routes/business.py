@@ -47,7 +47,7 @@ def get_business_dashboard(
         User,
         Depends(require_store_manager_or_admin),
     ],
-    store_id: str | None = Query(default=None, max_length=64, description="Kaggle store_nbr as string."),
+    store_id: str | None = Query(default=None, max_length=64, description="Store identifier (leave null for Online Retail II single retailer)."),
     db: Session = Depends(get_db),
 ) -> BusinessDashboardBundle:
     """
