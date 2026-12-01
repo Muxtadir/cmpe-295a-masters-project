@@ -98,8 +98,13 @@ def register(
     actor: User | None = Depends(get_optional_user),
 ) -> UserRead:
     """
-    Bootstrap: first user becomes ADMIN without prior auth.
-    After that, only ADMIN may create accounts.
+    User registration endpoint:
+    - Public (unauthenticated) registration ALWAYS assigns `store_manager`.
+      Attempts to self-assign `admin` are explicitly rejected with 403 Forbidden.
+    - Initial administrator accounts must be provisioned via the dedicated CLI bootstrap
+      tool (`python scripts/bootstrap_admin.py`).
+    - Authenticated administrators may register additional users with any supported role.
+    - Authenticated non-administrators cannot register users or escalate privileges.
     """
     try:
         try:
@@ -111,23 +116,22 @@ def register(
                 detail="Database unavailable. Ensure migrations ran and DATABASE_URL is correct.",
             ) from None
 
-        if count == 0:
-            role = UserRole.ADMIN.value
-        else:
-            if actor is None:
+        if actor is None:
+            # Public unauthenticated registration
+            if payload.role == UserRole.ADMIN:
                 raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail=(
-                        "At least one user already exists. Sign in as an administrator and open Register again "
-                        "(your session must send Authorization: Bearer <token>) to create additional accounts."
-                    ),
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Public registration cannot assign administrator privileges.",
                 )
+            role = UserRole.STORE_MANAGER.value
+        else:
             actor_role = _parse_actor_role(actor)
             if actor_role != UserRole.ADMIN:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only administrators may register users")
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only administrators may register users from within the portal.",
+                )
             role = payload.role.value
-            if payload.role == UserRole.ADMIN and actor_role != UserRole.ADMIN:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cannot assign admin role")
 
         email_norm = _normalize_email(payload.email)
         existing = db.execute(select(User).where(func.lower(User.email) == email_norm)).scalar_one_or_none()

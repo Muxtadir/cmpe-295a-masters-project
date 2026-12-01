@@ -84,8 +84,6 @@ export function RegisterPage() {
   }, [loadRegisterInfo]);
 
   const bootstrapOpen = info?.bootstrap_open === true;
-  /** After first user exists, creating more accounts requires an admin JWT (sent explicitly from AuthContext). */
-  const needAdminSession = info && !bootstrapOpen && !user;
 
   const onSubmit = async (e) => {
     e.preventDefault();
@@ -103,10 +101,6 @@ export function RegisterPage() {
       setError("Password must be at least 8 characters.");
       return;
     }
-    if (needAdminSession) {
-      setError("Sign in as an administrator first (see above).");
-      return;
-    }
     setSubmitting(true);
     try {
       const body = {
@@ -116,8 +110,8 @@ export function RegisterPage() {
         role: isAdmin ? role : "store_manager",
       };
       await register(body);
-      setSuccess(bootstrapOpen ? "Administrator account created. You can sign in now." : "Account created.");
-      setTimeout(() => navigate(bootstrapOpen ? "/login" : "/"), 1200);
+      setSuccess(isAdmin ? "Account created successfully." : "Registration successful! You can sign in now.");
+      setTimeout(() => navigate(isAdmin ? "/users" : "/login"), 1200);
     } catch (err) {
       const d = err?.response?.data?.detail;
       setError(typeof d === "string" ? d : d ? JSON.stringify(d) : err.message || "Registration failed");
@@ -185,75 +179,6 @@ export function RegisterPage() {
     );
   }
 
-  if (needAdminSession) {
-    return (
-      <div
-        style={{
-          minHeight: "100vh",
-          background: "linear-gradient(165deg, #0a0e14 0%, #0f1419 45%, #111821 100%)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "1.5rem",
-          fontFamily: "'Segoe UI', system-ui, sans-serif",
-          color: "#e6edf3",
-        }}
-      >
-        <div style={card}>
-          <h1 style={{ margin: "0 0 0.75rem", fontSize: "1.35rem", fontWeight: 600 }}>Invite users</h1>
-          <p style={{ margin: "0 0 1rem", color: "#8b949e", fontSize: "0.95rem", lineHeight: 1.6 }}>
-            The first account is already created. To add more users, sign in as an <strong>administrator</strong>, then
-            open <strong>Register user</strong> from the app menu. Your session sends the required token automatically.
-          </p>
-          {infoError && (
-            <div style={{ marginBottom: "0.75rem" }}>
-              <p style={{ color: "#d29922", fontSize: "0.9rem", margin: "0 0 0.5rem" }}>{infoError}</p>
-              <button
-                type="button"
-                onClick={() => loadRegisterInfo()}
-                style={{
-                  background: "#21262d",
-                  border: "1px solid #30363d",
-                  color: "#e6edf3",
-                  borderRadius: 6,
-                  padding: "0.35rem 0.65rem",
-                  cursor: "pointer",
-                  fontSize: "0.85rem",
-                }}
-              >
-                Retry
-              </button>
-            </div>
-          )}
-          {info && info.user_count >= 0 && (
-            <p style={{ color: "#8b949e", fontSize: "0.85rem" }}>Accounts in system: {info.user_count}</p>
-          )}
-          <Link
-            to="/login"
-            style={{
-              display: "inline-block",
-              marginTop: "1rem",
-              background: "#238636",
-              border: "1px solid #2ea043",
-              color: "#fff",
-              borderRadius: 8,
-              padding: "0.65rem 1rem",
-              textDecoration: "none",
-              fontWeight: 600,
-            }}
-          >
-            Sign in
-          </Link>
-          <p style={{ marginTop: "1.25rem", fontSize: "0.9rem", color: "#8b949e" }}>
-            <Link to="/login" style={{ color: "#58a6ff" }}>
-              Back to sign in
-            </Link>
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div
       style={{
@@ -269,24 +194,23 @@ export function RegisterPage() {
     >
       <div style={card}>
         <h1 style={{ margin: "0 0 0.5rem", fontSize: "1.35rem", fontWeight: 600 }}>
-          {bootstrapOpen ? "Create administrator (first setup)" : "Register user"}
+          {isAdmin ? "Register User (Admin)" : "Create Account"}
         </h1>
         <p style={{ margin: "0 0 1.25rem", color: "#8b949e", fontSize: "0.9rem", lineHeight: 1.5 }}>
-          {bootstrapOpen ? (
+          {isAdmin ? (
             <>
-              No accounts exist yet. This signup becomes the <strong>administrator</strong>. After that, only signed-in
-              admins can add users from this page.
+              You are signed in as an administrator. Create a new user account and assign their role.
             </>
           ) : (
             <>
-              You are signed in as an administrator. The new user&apos;s password is set below; their role can be chosen
-              when applicable.
+              Create an account for the retail operations platform. Public registrations are assigned the{" "}
+              <strong>Store Manager</strong> role.
             </>
           )}
         </p>
-        {isAdmin && token && !bootstrapOpen && (
+        {isAdmin && token && (
           <p style={{ margin: "0 0 1rem", color: "#3fb950", fontSize: "0.85rem" }}>
-            Authenticated — invitation will include your admin session.
+            Authenticated — account will be created with administrator authorization.
           </p>
         )}
         <form onSubmit={onSubmit}>
@@ -347,7 +271,7 @@ export function RegisterPage() {
           {error && <div style={{ color: "#f85149", marginTop: "0.75rem", fontSize: "0.9rem" }}>{error}</div>}
           {success && <div style={{ color: "#3fb950", marginTop: "0.75rem", fontSize: "0.9rem" }}>{success}</div>}
           <button type="submit" style={{ ...btn, opacity: submitting ? 0.75 : 1 }} disabled={submitting}>
-            {submitting ? "Creating…" : bootstrapOpen ? "Create administrator" : "Create account"}
+            {submitting ? "Creating…" : isAdmin ? "Register user" : "Create account"}
           </button>
         </form>
         <p style={{ marginTop: "1.25rem", fontSize: "0.9rem", color: "#8b949e", textAlign: "center" }}>
